@@ -1,6 +1,6 @@
 import os, shlex, subprocess, time
 from PyQt5 import uic
-from PyQt5.QtWidgets import QMainWindow, QApplication, QMessageBox, QFileDialog
+from PyQt5.QtWidgets import QMainWindow, QApplication, QMessageBox, QFileDialog, QStyle
 
 class App(QMainWindow):
 
@@ -61,6 +61,18 @@ class App(QMainWindow):
     defaultEncMethod = 'aes-256-cbc'
     noPasswordEncMethods = ['base64']
 
+    fileStatusIcons = {
+        'empty': QStyle.SP_MessageBoxWarning,
+        'invalid': QStyle.SP_MessageBoxCritical,
+        'valid': QStyle.SP_DialogApplyButton
+    }
+
+    fileStatusMessages = {
+        'empty': 'No file selected.',
+        'invalid': 'The selected path does not exist or is not a file.',
+        'valid': 'The selected file is valid.'
+    }
+
     def __init__(self):
         super().__init__()
         self.initUI()
@@ -70,6 +82,8 @@ class App(QMainWindow):
         self.cbEncryption.addItems(self.encValues.keys())
 
         self.cbEncryption.setCurrentIndex(list(self.encValues.values()).index(self.defaultEncMethod))
+        self.leFile.textChanged.connect(self.updateFileStatusIcon)
+        self.updateFileStatusIcon()
         self.show()
 
     def actionQuit(self):
@@ -78,6 +92,27 @@ class App(QMainWindow):
     def selectFile(self):
         filename = QFileDialog.getOpenFileName()[0]
         self.leFile.setText(filename)
+
+    @staticmethod
+    def getFileStatus(filename):
+        """Return 'empty', 'invalid' or 'valid' for the given file path."""
+        filename = (filename or '').strip()
+        if not filename:
+            return 'empty'
+        if not os.path.isfile(filename):
+            return 'invalid'
+        return 'valid'
+
+    def updateFileStatusIcon(self, filename=None):
+        """Show an icon near the file field reflecting the selected path."""
+        if filename is None:
+            filename = self.leFile.text()
+        status = self.getFileStatus(filename)
+        icon = QApplication.instance().style().standardIcon(self.fileStatusIcons[status])
+        self.lblFileStatus.setPixmap(icon.pixmap(16, 16))
+        self.lblFileStatus.setToolTip(self.fileStatusMessages[status])
+        self.lblFileStatus.setAccessibleName(self.fileStatusMessages[status])
+        self.lblFileStatus.setProperty('fileStatus', status)
 
     def encryptFile(self):
         if self.__checkRequirements():
@@ -89,7 +124,7 @@ class App(QMainWindow):
 
     def __checkRequirements(self):
         errorMessage = ''
-        filename = self.leFile.text()
+        filename = self.leFile.text().strip()
         if not filename or not os.path.isfile(filename):
             errorMessage = 'Please select a valid file.'
         elif self.__needsPassword() and not self.lePassword.text():
